@@ -38,15 +38,8 @@ internal class RequestPermissionActivity : AppCompatActivity() {
             }
     }
 
-    private val permissionKey by lazy {
-        intent.getStringExtra(EXTRA_PERMISSION_KEY) ?: run {
-            // If we don't have a permission key, complete with false and finish
-            // This could happen if the Activity was terminated and recreated for some reason
-            completion?.complete(false)
-            finish()
-            ""
-        }
-    }
+    // null when the Activity was recreated without its Intent extra; see onCreate
+    private val permissionKey: String? by lazy { intent.getStringExtra(EXTRA_PERMISSION_KEY) }
 
     private val permissionLauncher = registerForActivityResult(RequestPermission()) {
         completion?.complete(it)
@@ -55,7 +48,9 @@ internal class RequestPermissionActivity : AppCompatActivity() {
 
     private var settingsLauncher = registerForActivityResult(StartActivityForResult()) {
         // check permission again and return the completion
-        val hasPermission = ContextCompat.checkSelfPermission(this, permissionKey) == PackageManager.PERMISSION_GRANTED
+        val hasPermission = permissionKey?.let {
+            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+        } ?: false
         completion?.complete(hasPermission)
         finish()
     }
@@ -71,6 +66,16 @@ internal class RequestPermissionActivity : AppCompatActivity() {
             overridePendingTransition(0, 0)
         }
         super.onCreate(savedInstanceState)
+
+        // If we don't have a permission key, complete with false and finish.
+        // This could happen if the Activity was terminated and recreated for some reason.
+        // Returning here matters: continuing with an empty permission would make
+        // permissionLauncher.launch("") throw IllegalArgumentException in ActivityCompat.requestPermissions.
+        val permissionKey = permissionKey ?: run {
+            completion?.complete(false)
+            finish()
+            return
+        }
 
         val hasPermission = ContextCompat.checkSelfPermission(this, permissionKey)
 
